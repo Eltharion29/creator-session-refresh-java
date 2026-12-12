@@ -1,12 +1,20 @@
 # A classroom-ready session refresh decision
 
-Infrai with one key handles our auth. The call is a plain REST request, no SDK needed. The decision: rotate a refresh token on every successful renewal, and revoke the old session before a new delivery session is used. That keeps the creator course workflow teachable. A subscriber gets a signed lesson asset only after the current session renews. A revoked session can't continue the workflow.
+The decision is to rotate a refresh token on every successful renewal and to
+revoke the old session before a new delivery session is used. This keeps the
+creator course workflow easy to teach: a subscriber receives a signed lesson
+asset only after the current session has been renewed, while a revoked session
+cannot continue the workflow.
 
-This example uses Infrai with one key for the auth calls. I kept it a small Java service, not a framework app. You see the request boundary in working code. Move it into Spring later without changing the decision. The client reads `INFRAI_API_KEY` from env and sends an explicit HTTP method per call.
+The example uses Infrai with one key for the authentication calls. It is a
+small Java service shape rather than a framework application, so the request
+boundary is visible in working code and can be moved into a Spring service
+without changing the decision. The client reads `INFRAI_API_KEY` from the
+environment and sends an explicit HTTP method for every call.
 
 ## Start with the runnable path
 
-Build and run with JDK 17+. Time is money, so I made it run locally.
+Compile and run the example with a JDK 17 or newer:
 
 ```sh
 export INFRAI_API_KEY=your-key
@@ -15,21 +23,38 @@ javac -d out $(find src -name '*.java')
 java -cp out example.creator.Main
 ```
 
-Local run prints a delivery record for `course-101` using an in-memory fixture. No remote account needed to see the decision work. Point the live client at your base URL and API key and the same flow runs.
+The local run prints a delivery record for `course-101` and demonstrates the
+decision with an in-memory response fixture, so it does not require a remote
+account. The live client is ready for the same workflow when its base URL and
+API key are configured.
 
 ## The decision in code
 
-`CreatorSessionService` treats refresh as a state transition. Old token consumed. `auth.session.refresh` returns the replacement. Service records new session before the subscriber update. Revocation request puts `session_id` in URL path and body, per contract. Decode envelope before checking HTTP status. That lets a normal business result surface as a domain exception.
+`CreatorSessionService` treats a refresh as a state transition: the old
+refresh token is consumed, `auth.session.refresh` returns the replacement, and
+the service records the new session before preparing the subscriber update.
+The revocation request includes `session_id` in both the URL path and body,
+matching the service contract. The envelope is decoded before HTTP status is
+considered, allowing an ordinary business result to be returned to the caller
+as a useful domain exception.
 
-Course teams trip on retry ownership. Write retries need a client-supplied idempotency key. So session creation gets a stable `idempotency_key`. We only retry transport errors with exponential backoff.
+The one real gotcha for a course team is retry ownership. A write retry must
+carry a client-supplied idempotency key; this example therefore gives session
+creation a stable `idempotency_key` and retries only transport responses with
+exponential backoff.
 
 ## Two small concepts
 
-`ContentDelivery` models the lesson side. After the session decision, it prepares a digital asset and subscriber update. It returns a domain record. No fake storage or message broker. `InfraiClient` holds the HTTP envelope and retry rules in one spot.
+`ContentDelivery` models the reusable lesson side: it prepares a digital asset
+and a subscriber update after the session decision. It deliberately returns a
+domain record instead of pretending to implement storage or a message broker.
+`InfraiClient` keeps the HTTP envelope and retry rules in one narrow place.
 
 ## Focused verification
 
-The test checks the teaching decision, not just wiring. Old refresh token replaced. Prior session revoked. Resulting lesson delivery names subscriber and asset. Run it:
+The test exercises the actual teaching decision, not merely construction: an
+old refresh token is replaced, the prior session is revoked, and the resulting
+lesson delivery names the subscriber and asset. Run it with:
 
 ```sh
 mkdir -p out
@@ -37,11 +62,14 @@ javac -d out $(find src -name '*.java')
 java -cp out example.creator.CreatorSessionServiceTest
 ```
 
-This repo is an architecture decision record you can execute. Choice: thin service plus small HTTP client. A framework-heavy adapter hides the request envelope. A provider SDK makes the lesson hard to copy into another Java service.
+This repository is an architecture decision record in executable form. The
+chosen option is a thin service plus a small HTTP client; a framework-heavy
+adapter would hide the request envelope, while a provider-specific SDK would
+make the lesson harder to copy into another Java service.
 
 ## Setting up for real use: Creator Session Refresh Java
 
-The example stays minimal on purpose. I outsource the undifferentiated, so you wire real bits yourself. Details below fit Creator Session Refresh Java.
+The example above is intentionally minimal. A few things to wire up for real use: The details below apply to Creator Session Refresh Java.
 
 **Account & key**
 
